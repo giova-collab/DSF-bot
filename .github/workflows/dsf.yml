@@ -2,8 +2,9 @@ name: DSF Information
 
 on:
   schedule:
-    # Ogni 5 minuti (GitHub puo' ritardare l'avvio nelle ore di punta).
-    - cron: '*/5 * * * *'
+    # Ogni ora. Il job resta attivo ~59 minuti e aggiorna ogni 5 minuti,
+    # cosi' il cron di GitHub (che puo' ritardare) non crea buchi lunghi.
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 65
     steps:
       - name: Scarica il codice
         uses: actions/checkout@v4
@@ -35,8 +36,9 @@ jobs:
             dsf-state-
 
       - name: Aggiorna il messaggio Discord
-        run: node index.js --once
+        run: node index.js
         env:
+          RUN_MINUTES: '59'
           WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
           MESSAGE_ID: ${{ vars.MESSAGE_ID }}
           GROUP_ID: ${{ vars.GROUP_ID }}

@@ -22,6 +22,9 @@ const GROUP_ID = (process.env.GROUP_ID || '16181082').trim();
 const POLL_SECONDS = Math.max(15, Number(process.env.POLL_SECONDS) || 300);
 const ENV_MESSAGE_ID = (process.env.MESSAGE_ID || '').trim();
 const ONCE = process.argv.includes('--once');
+// In loop mode, stop cleanly after this many minutes (0 = run forever).
+// Used by GitHub Actions to run a long job on an hourly schedule.
+const RUN_MINUTES = Math.max(0, Number(process.env.RUN_MINUTES) || 0);
 
 function parseRanks(value) {
   return String(value || '')
@@ -357,14 +360,28 @@ if (ONCE) {
   const ok = await tick();
   process.exitCode = ok ? 0 : 1;
 } else {
-  console.log(`Start: group ${GROUP_ID}, update every ${POLL_SECONDS}s`);
+  const deadline = RUN_MINUTES > 0 ? Date.now() + RUN_MINUTES * 60 * 1000 : 0;
+  console.log(
+    `Start: group ${GROUP_ID}, update every ${POLL_SECONDS}s${RUN_MINUTES > 0 ? `, stop after ${RUN_MINUTES} minutes` : ''}`,
+  );
   let timer = null;
   let stopped = false;
 
   const loop = async () => {
     if (stopped) return;
     await tick();
-    if (!stopped) timer = setTimeout(loop, POLL_SECONDS * 1000);
+    if (stopped) return;
+    const wait = POLL_SECONDS * 1000;
+    if (deadline) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        console.log(`[${stamp()}] Run time limit reached, stopping`);
+        return;
+      }
+      timer = setTimeout(loop, Math.min(wait, remaining));
+      return;
+    }
+    timer = setTimeout(loop, wait);
   };
 
   const stop = () => {
