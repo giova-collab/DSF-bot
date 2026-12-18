@@ -1,0 +1,52 @@
+name: DSF Information
+
+on:
+  schedule:
+    # Ogni 5 minuti (GitHub puo' ritardare l'avvio nelle ore di punta).
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dsf-webhook
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@v4
+
+      - name: Installa Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Ripristina lo stato (id del messaggio Discord)
+        uses: actions/cache/restore@v4
+        with:
+          path: .state.json
+          key: dsf-state-${{ github.run_id }}
+          restore-keys: |
+            dsf-state-
+
+      - name: Aggiorna il messaggio Discord
+        run: node index.js --once
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          MESSAGE_ID: ${{ vars.MESSAGE_ID }}
+          GROUP_ID: ${{ vars.GROUP_ID }}
+          COMMAND_RANKS: ${{ vars.COMMAND_RANKS }}
+          UNIT_RANKS: ${{ vars.UNIT_RANKS }}
+          POLL_SECONDS: '300'
+
+      - name: Salva lo stato
+        if: always() && hashFiles('.state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .state.json
+          key: dsf-state-${{ github.run_id }}
