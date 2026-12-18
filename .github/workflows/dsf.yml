@@ -2,13 +2,14 @@ name: DSF Information
 
 on:
   schedule:
-    # Ogni ora. Il job resta attivo ~59 minuti e aggiorna ogni 5 minuti,
-    # cosi' il cron di GitHub (che puo' ritardare) non crea buchi lunghi.
-    - cron: '0 * * * *'
+    # Solo come riserva: il cron di GitHub puo' ritardare di ore o saltare.
+    # Ogni run avvia da solo il successivo (vedi ultimo step).
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: dsf-webhook
@@ -38,7 +39,7 @@ jobs:
       - name: Aggiorna il messaggio Discord
         run: node index.js
         env:
-          RUN_MINUTES: '59'
+          RUN_MINUTES: '55'
           WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
           MESSAGE_ID: ${{ vars.MESSAGE_ID }}
           GROUP_ID: ${{ vars.GROUP_ID }}
@@ -52,3 +53,17 @@ jobs:
         with:
           path: .state.json
           key: dsf-state-${{ github.run_id }}
+
+      - name: Avvia il prossimo aggiornamento
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Avvia subito la run successiva: gli aggiornamenti continuano
+          # senza dipendere dal cron di GitHub (che puo' ritardare o saltare).
+          curl -fsS -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/dsf.yml/dispatches" \
+            -d '{"ref":"main"}'
