@@ -89,9 +89,10 @@ async function fetchJson(url, attempt = 0) {
       'User-Agent': 'DSF-Information/1.0 (Discord webhook updater)',
     },
   });
-  if (res.status === 429 && attempt < 3) {
-    const retryAfter = Number(res.headers.get('retry-after')) || 1;
-    await sleep((retryAfter + 0.5) * 1000);
+  // Retry on rate limits and on temporary Roblox errors (5xx).
+  if ((res.status === 429 || res.status >= 500) && attempt < 4) {
+    const retryAfter = Number(res.headers.get('retry-after')) || 0;
+    await sleep(retryAfter ? (retryAfter + 0.5) * 1000 : (attempt + 1) * 2000);
     return fetchJson(url, attempt + 1);
   }
   if (!res.ok) {
